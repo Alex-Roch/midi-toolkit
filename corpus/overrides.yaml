@@ -1,0 +1,19 @@
+# Composer corrections. Anything written here always wins over the analysis.
+# After editing, run `midikit build` again: confirmed pieces also sharpen the
+# "house profile" used to label every other piece.
+#
+# Keys are piece numbers (the file name without .mid). All fields are optional:
+#   center:       C, Db, D, Eb, E, F, F#, G, Ab, A, Bb, B
+#   mode:         lydian, ionian, mixolydian, dorian, aeolian, phrygian, locrian
+#   meter:        e.g. 6/8   (only if the file's own time signature is wrong)
+#   melody_floor: MIDI note number; the melody never goes below it (60 = C3 in Live)
+#
+# The HTML report builds these lines for you: open data/reports/report.html,
+# correct labels in the inspector, then paste the generated text below.
+#
+# Example:
+#   pieces:
+#     "17": {center: A, mode: lydian}
+#     "86": {center: C, mode: lydian}
+
+pieces: {}

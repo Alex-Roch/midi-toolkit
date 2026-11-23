@@ -274,7 +274,13 @@ def realize(plan: Plan, donor: Analysis | None = None, tpb: int = 96, melody_vel
     for s, e, p in plan.melody:
         if e > s:
             out.append((Note(s * grid, min(108, ref + p + lift), (e - s) * grid, melody_velocity), "melody"))
-    out.sort(key=lambda x: x[0])
+    # one note per (time, pitch): Live drops doubled notes; the melody wins
+    seen: dict[tuple[int, int], tuple[Note, str]] = {}
+    for n, layer in out:
+        k = (n.onset, n.pitch)
+        if k not in seen or layer == "melody":
+            seen[k] = (n, layer)
+    out = sorted(seen.values(), key=lambda x: x[0])
     piece = Piece("generated", tpb, [n for n, _ in out], [(0, plan.num, plan.den)], total)
     return piece, [l for _, l in out]
 

@@ -83,19 +83,15 @@ def load_overrides(path: Path) -> dict:
 def analyze_piece(piece: Piece, override: dict | None = None, house: dict | None = None) -> Analysis:
     override = override or {}
     meter = piece_meter(piece, override.get("meter"))
+    note = f"clip length is not a whole number of {meter.label} bars"
+    if piece.length_ticks % meter.bar_ticks and note not in piece.anomalies:
+        piece.anomalies.append(note)
     events = group_onsets(piece, meter)
     layers = separate_layers(piece, events, override.get("melody_floor"))
     chords = segment_chords(piece, events, layers, meter)
     tonal = analyze_tonal(piece, layers, chords, house, override)
     return Analysis(piece, meter, n_bars(piece, meter), quantization(piece, meter), events, layers,
                     chords, texture_stats(piece, events, layers, meter), tonal)
-
-
-def reanalyze(a: Analysis, piece: Piece, house: dict | None = None, keep_frame: bool = False) -> Analysis:
-    """Analyse a transformed/generated piece. With keep_frame, the tonal frame of the
-    source analysis is carried over instead of being re-detected."""
-    ov = {"meter": a.meter.label}
-    return analyze_piece(piece, ov, house)
 
 
 def build_corpus(root: str | Path = ".", use_cache: bool = True, max_rounds: int = 5) -> Corpus:

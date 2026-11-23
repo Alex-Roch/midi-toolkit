@@ -13,11 +13,16 @@ from .validate import validate
 
 def export(piece: Piece, out_dir: str | Path, name: str, operation: str, sources: list[str],
            params: dict | None = None, seed: int | None = None, corpus: Corpus | None = None,
-           check_novelty: bool = False, tempo_bpm: float | None = None, info: dict | None = None) -> dict:
-    """Analyse, validate and write `name`.mid plus `name`.json. Returns the sidecar."""
+           check_novelty: bool = False, tempo_bpm: float | None = None, info: dict | None = None,
+           frame: tuple[int, str] | None = None) -> dict:
+    """Analyse, validate and write `name`.mid plus `name`.json. Returns the sidecar.
+    `frame` = (center pitch class, mode) the piece was built in; without it the frame is detected."""
     out_dir = Path(out_dir)
     house = corpus.house if corpus is not None else None
-    a: Analysis = analyze_piece(piece, {"meter": f"{piece.time_sigs[0][1]}/{piece.time_sigs[0][2]}"}, house)
+    ov: dict = {"meter": f"{piece.time_sigs[0][1]}/{piece.time_sigs[0][2]}"}
+    if frame is not None:
+        ov.update(center=frame[0] % 12, mode=frame[1])
+    a: Analysis = analyze_piece(piece, ov, house)
     report = validate(a, corpus, check_novelty, exclude=())
     path = save_midi(piece, out_dir / f"{name}.mid", tempo_bpm)
     sidecar = {
@@ -26,6 +31,7 @@ def export(piece: Piece, out_dir: str | Path, name: str, operation: str, sources
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "operation": operation, "sources": [str(s) for s in sources],
         "params": params or {}, "seed": seed, "info": info or {},
+        "frame": "intended" if frame is not None else "detected",
         "analysis": report["metrics"], "valid": report["ok"],
         "errors": report["errors"], "warnings": report["warnings"],
     }
