@@ -48,6 +48,24 @@ Two clips (222, 9999) do not end on a barline. Two pairs are near-duplicates (21
 - **Phrases are bars.** The clips are 4 to 8 bar loops, so splicing works on bar ranges; cadence
   detection was not needed.
 
+## The app (added in 0.2)
+
+- **Qt (PySide6), not a web page.** The one hard requirement was dragging a clip from the program
+  into Live the way a file is dragged from File Explorer. A browser page cannot start a file drag
+  that another Windows program accepts; a native toolkit can. Qt puts a list of local files on the
+  drag (`QMimeData.setUrls`), which Windows presents as `CF_HDROP`, the same format Explorer uses.
+  Only the lean `PySide6-Essentials` wheel is needed.
+- **Copy only.** Drags are offered as copies, so nothing in `corpus/raw` or `output` can be moved
+  away by a drop.
+- **A window over `api.Toolkit`.** Every button calls the same method as the CLI command and the
+  MCP tool, on one worker thread, so the three cannot drift apart. The window only added four
+  service methods: list outputs, delete an output (refuses anything outside `output/`), analyse a
+  file, and set a label.
+- **Preview sound without extra dependencies.** Notes are rendered to a WAV with numpy and played
+  with `winsound` from the standard library. It is an audition tone, deliberately not an instrument.
+- **Labels from the app** rewrite only the `pieces:` block of `overrides.yaml`; comment lines above
+  it are kept.
+
 ## Known limits
 - Center detection leans on the first bass note and bass duration. It has not been checked
   against the composer's own labels; that is what the review sheet is for. Brief A's target is
@@ -63,3 +81,6 @@ Two clips (222, 9999) do not end on a barline. Two pairs are near-duplicates (21
 - The melody layer is the top voice. Chord tops count as melody where there is no separate tune.
 - The Markov generator recombines habits; it has no sense of phrase direction. It is a baseline.
 - `compose` is tested against a stand-in client only; it has not been run against the live API.
+- The app was built and tested on Linux without a screen: loading, selection, generation, the
+  results list and the file list a drag carries are covered by tests. The drop landing in Live and
+  the preview sound through Windows have not been run on a Windows machine.

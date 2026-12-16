@@ -32,23 +32,19 @@ def test_corpus_piece_fails_its_own_novelty_check(corpus):
 
 
 def test_export_writes_midi_and_sidecar(tmp_path, corpus, relations):
-    kit = Toolkit(ROOT)
+    kit = Toolkit(ROOT, output_dir=tmp_path)
     kit._corpus, kit._rel = corpus, relations
-    kit.__class__.out = property(lambda self: tmp_path)
-    try:
-        r = kit.generate(n=1, seed=5, bars=4, like="3")[0]
-        side = json.loads((tmp_path / "generated" / (r["path"].split("/")[-1].split("\\")[-1][:-4] + ".json")).read_text())
-        assert side["seed"] == 5 and side["operation"] == "generate:markov" and side["valid"] and side["sources"]
-        assert load_midi(r["path"]).notes
-        m = kit.match("17", "3")
-        assert m["valid"] and m["analysis"]["key"].startswith("G ")
-        assert kit.recolor("3", "ionian")["analysis"]["key"] == "G ionian"
-        assert kit.splice(["17:1-2", "3:5-8"])["analysis"]["bars"] == 6
-        assert kit.swap("17", "28")["valid"]
-        bad = kit.decode_text("# new | center=F mode=lydian | meter=4/4\nb1 | M: 1*3\n")
-        assert bad["valid"] is False and "add up to 3" in bad["errors"][0]
-    finally:
-        kit.__class__.out = property(lambda self: self.root / "output")
+    r = kit.generate(n=1, seed=5, bars=4, like="3")[0]
+    side = json.loads((tmp_path / "generated" / (r["path"].split("/")[-1].split("\\")[-1][:-4] + ".json")).read_text())
+    assert side["seed"] == 5 and side["operation"] == "generate:markov" and side["valid"] and side["sources"]
+    assert load_midi(r["path"]).notes
+    m = kit.match("17", "3")
+    assert m["valid"] and m["analysis"]["key"].startswith("G ")
+    assert kit.recolor("3", "ionian")["analysis"]["key"] == "G ionian"
+    assert kit.splice(["17:1-2", "3:5-8"])["analysis"]["bars"] == 6
+    assert kit.swap("17", "28")["valid"]
+    bad = kit.decode_text("# new | center=F mode=lydian | meter=4/4\nb1 | M: 1*3\n")
+    assert bad["valid"] is False and "add up to 3" in bad["errors"][0]
 
 
 GOOD = """# new | center=F mode=lydian | meter=4/4 | bars=2 | unit=1/16
@@ -114,17 +110,13 @@ def test_continuation_carries_on_in_the_same_frame(corpus, relations):
 
 
 def test_continue_joins_original_and_new_bars(tmp_path, corpus, relations):
-    kit = Toolkit(ROOT)
+    kit = Toolkit(ROOT, output_dir=tmp_path)
     kit._corpus, kit._rel = corpus, relations
-    kit.__class__.out = property(lambda self: tmp_path)
-    try:
-        src = corpus["17"]
-        r = kit.continue_piece("17", n=1, seed=1, bars=4)[0]
-        joined = load_midi(r["path"])
-        assert r["valid"] and joined.length_ticks == (src.bars + 4) * src.meter.bar_ticks
-        head = sorted((n.onset, n.pitch) for n in joined.notes if n.onset < src.piece.length_ticks)
-        assert head == sorted((n.onset, n.pitch) for n in src.piece.notes)
-        alone = load_midi(kit.continue_piece("17", n=1, seed=1, bars=4, join=False)[0]["path"])
-        assert alone.length_ticks == 4 * src.meter.bar_ticks
-    finally:
-        kit.__class__.out = property(lambda self: self.root / "output")
+    src = corpus["17"]
+    r = kit.continue_piece("17", n=1, seed=1, bars=4)[0]
+    joined = load_midi(r["path"])
+    assert r["valid"] and joined.length_ticks == (src.bars + 4) * src.meter.bar_ticks
+    head = sorted((n.onset, n.pitch) for n in joined.notes if n.onset < src.piece.length_ticks)
+    assert head == sorted((n.onset, n.pitch) for n in src.piece.notes)
+    alone = load_midi(kit.continue_piece("17", n=1, seed=1, bars=4, join=False)[0]["path"])
+    assert alone.length_ticks == 4 * src.meter.bar_ticks

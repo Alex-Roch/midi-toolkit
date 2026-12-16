@@ -189,6 +189,36 @@ def validate(file: Path):
 
 
 @app.command()
+def outputs():
+    """List the clips in the output folder, newest first."""
+    table([{"file": f"{r['folder']}/{r['file']}", "made by": r["operation"], "key": r["key"], "bars": r["bars"],
+            "check": "?" if r["valid"] is None else ("ok" if r["valid"] else "INVALID"), "from": ",".join(r["sources"])}
+           for r in kit().list_outputs()])
+
+
+@app.command()
+def label(piece: str, center: Optional[str] = typer.Option(None, help="Home note, e.g. F or Bb."),
+          mode: Optional[str] = typer.Option(None, help="ionian, lydian, mixolydian, dorian, aeolian, phrygian or locrian."),
+          clear: bool = typer.Option(False, "--clear", help="Remove your correction and go back to the estimate.")):
+    """Correct a piece's key in corpus/overrides.yaml (your label always wins)."""
+    if clear == (center is not None or mode is not None):
+        typer.echo("error: give --center and/or --mode, or --clear")
+        raise typer.Exit(1)
+    try:
+        show(kit().set_label(piece, None if clear else center, None if clear else mode))
+    except (KeyError, ValueError) as e:
+        typer.echo(f"error: {e}")
+        raise typer.Exit(1)
+
+
+@app.command()
+def gui():
+    """Open the window: browse, generate, listen, and drag clips into Live."""
+    from .gui import main as run
+    raise typer.Exit(run(["--root", str(_state["root"])]))
+
+
+@app.command()
 def mcp():
     """Run the MCP server (stdio) so a Claude session can call the toolkit."""
     from .mcp_server import run

@@ -80,6 +80,45 @@ def load_overrides(path: Path) -> dict:
     return out
 
 
+OVERRIDES_HEADER = """\
+# Composer corrections. Anything written here always wins over the analysis.
+# Keys are piece numbers (the file name without .mid). All fields are optional:
+#   center:       C, Db, D, Eb, E, F, F#, G, Ab, A, Bb, B
+#   mode:         lydian, ionian, mixolydian, dorian, aeolian, phrygian, locrian
+#   meter:        e.g. 6/8   (only if the file's own time signature is wrong)
+#   melody_floor: MIDI note number; the melody never goes below it (60 = C3 in Live)
+#
+# The app and `midikit label` write this file for you; hand edits are kept.
+"""
+
+
+def read_overrides_raw(path: Path) -> dict[str, dict]:
+    """The entries exactly as written in the file (centers stay as note names)."""
+    if not path.exists():
+        return {}
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return {str(k): dict(v or {}) for k, v in (data.get("pieces") or {}).items()}
+
+
+def save_overrides(path: Path, entries: dict[str, dict]) -> None:
+    """Rewrite the `pieces:` block. Comment lines above it are kept as they are."""
+    head = OVERRIDES_HEADER
+    if path.exists():
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        cut = next((i for i, ln in enumerate(lines) if ln.startswith("pieces:")), None)
+        if cut is not None:
+            head = "".join(lines[:cut])
+    entries = {k: v for k, v in entries.items() if v}
+    if not entries:
+        body = "pieces: {}\n"
+    else:
+        body = "pieces:\n" + "".join(
+            f'  "{pid}": {yaml.safe_dump(entries[pid], default_flow_style=True, sort_keys=False, width=1000).strip()}\n'
+            for pid in sorted(entries, key=piece_sort_key))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(head + body, encoding="utf-8", newline="\n")
+
+
 def analyze_piece(piece: Piece, override: dict | None = None, house: dict | None = None) -> Analysis:
     override = override or {}
     meter = piece_meter(piece, override.get("meter"))

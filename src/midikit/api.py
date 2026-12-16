@@ -2,44 +2,51 @@
 plain JSON-friendly data; every method that makes MIDI writes a sidecar next to it."""
 from __future__ import annotations
 
+import json
 import sqlite3
+import threading
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import transform as T
-from .analysis import Analysis, Corpus, analyze_piece, build_corpus
+from .analysis import Analysis, Corpus, analyze_piece, build_corpus, read_overrides_raw, save_overrides
 from .features import piece_features
 from .io import load_midi
 from .provenance import export
 from .similarity import Relations, compute_relations, near_duplicates, plan_sequence
 from .stylecard import corpus_stats, style_card
 from .textfmt import approx_tokens, encode
-from .theory import PC_NAMES
+from .theory import MODES, PC_NAMES
 from .validate import validate
 
 
 class Toolkit:
-    def __init__(self, root: str | Path = ".", use_cache: bool = True):
+    def __init__(self, root: str | Path = ".", use_cache: bool = True, output_dir: str | Path | None = None):
         self.root = Path(root)
         self.use_cache = use_cache
+        self._out = Path(output_dir) if output_dir else None
         self._corpus: Corpus | None = None
         self._rel: Relations | None = None
+        self._lock = threading.RLock()      # the app analyses on a worker thread
 
     # ------------------------------------------------------------ state
     @property
     def corpus(self) -> Corpus:
-        if self._corpus is None:
-            self._corpus = build_corpus(self.root, self.use_cache)
-        return self._corpus
+        with self._lock:
+            if self._corpus is None:
+                self._corpus = build_corpus(self.root, self.use_cache)
+            return self._corpus
 
     @property
     def relations(self) -> Relations:
-        if self._rel is None:
-            self._rel = compute_relations(self.corpus)
-        return self._rel
+        with self._lock:
+            if self._rel is None:
+                self._rel = compute_relations(self.corpus)
+            return self._rel
 
     @property
     def out(self) -> Path:
-        return self.root / "output"
+        return self._out or self.root / "output"
 
     def _name(self, a: Analysis | None, *parts) -> str:
         return "_".join(str(p).replace(" ", "") for p in parts if p not in (None, ""))
@@ -304,6 +311,93 @@ class Toolkit:
                       {"texture_donor": donor}, corpus=self.corpus, check_novelty=True, info={"text": text},
                       frame=(parse(text).center, parse(text).mode))
         return self._result(side)
+
+    # ------------------------------------------------------------ files and labels
+    def piece_path(self, piece_id: str) -> Path:
+        """The original file of a corpus piece (read-only: copy it, never write to it)."""
+        return self.root / "corpus" / "raw" / Path(self.corpus[piece_id].piece.source).name
+
+    def analyze_file(self, path: str | Path) -> Analysis:
+        """Analyse any MIDI file the way corpus pieces are analysed. A toolkit output is
+        read in the key it was built in when its sidecar says so."""
+        path = Path(path)
+        piece = load_midi(path)
+        ov: dict = {}
+        side = path.with_suffix(".json")
+        if side.exists():
+            try:
+                meta = json.loads(side.read_text(encoding="utf-8"))
+                center, _, mode = str(meta.get("analysis", {}).get("key", "")).partition(" ")
+                if meta.get("frame") == "intended" and mode in MODES:
+                    ov = {"center": T_parse(center), "mode": mode}
+            except (ValueError, OSError):
+                pass
+        return analyze_piece(piece, ov, self.corpus.house)
+
+    def list_outputs(self) -> list[dict]:
+        """Every MIDI file under output/, newest first, with what its sidecar says about it."""
+        rows = []
+        for mid in self.out.rglob("*.mid") if self.out.is_dir() else ():
+            meta: dict = {}
+            side = mid.with_suffix(".json")
+            if side.exists():
+                try:
+                    meta = json.loads(side.read_text(encoding="utf-8"))
+                except (ValueError, OSError):
+                    meta = {}
+            a = meta.get("analysis", {})
+            mtime = mid.stat().st_mtime
+            rows.append({
+                "path": str(mid), "file": mid.name, "folder": mid.parent.name,
+                "operation": meta.get("operation", ""), "sources": meta.get("sources", []),
+                "key": a.get("key", ""), "bars": a.get("bars"), "notes": a.get("notes"),
+                "valid": meta.get("valid"), "errors": meta.get("errors", []), "warnings": meta.get("warnings", []),
+                "seed": meta.get("seed"), "mtime": mtime,
+                "created": datetime.fromtimestamp(mtime, timezone.utc).astimezone().isoformat(timespec="seconds"),
+            })
+        rows.sort(key=lambda r: (-r["mtime"], r["file"]))
+        return rows
+
+    def delete_output(self, path: str | Path) -> dict:
+        """Delete one generated file and its sidecar. Refuses anything outside output/."""
+        p = Path(path).resolve()
+        if p.suffix.lower() != ".mid" or not p.is_relative_to(self.out.resolve()):
+            raise ValueError(f"{path} is not a MIDI file inside {self.out}")
+        removed = []
+        for f in (p, p.with_suffix(".json")):
+            if f.is_file():
+                f.unlink()
+                removed.append(str(f))
+        return {"removed": removed}
+
+    def set_label(self, piece_id: str, center: str | None = None, mode: str | None = None) -> dict:
+        """Record the composer's own label for a piece in corpus/overrides.yaml and re-analyse.
+        Passing neither center nor mode removes the correction."""
+        pid = self.corpus[piece_id].id
+        path = self.root / "corpus" / "overrides.yaml"
+        entries = read_overrides_raw(path)
+        entry = entries.get(pid, {})
+        if center is None and mode is None:
+            entry.pop("center", None)
+            entry.pop("mode", None)
+        if center is not None:
+            entry["center"] = PC_NAMES[T_parse(center)]
+        if mode is not None:
+            if mode.lower() not in MODES:
+                raise ValueError(f"unknown mode {mode!r}; use one of {', '.join(MODES)}")
+            entry["mode"] = mode.lower()
+        entries[pid] = entry
+        save_overrides(path, entries)
+        self.reload()
+        t = self.corpus[pid].tonal
+        return {"id": pid, "key": t.key_label, "label_source": t.source, "confidence": t.confidence,
+                "overrides": str(path)}
+
+    def reload(self) -> None:
+        """Forget the analysis so the next use re-reads the corpus and overrides."""
+        with self._lock:
+            self._corpus = None
+            self._rel = None
 
     def validate_file(self, path: str, novelty: bool = True) -> dict:
         piece = load_midi(path)

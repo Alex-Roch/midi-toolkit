@@ -20,19 +20,48 @@ single track, 96 ticks per beat, no tempo, mostly 4 to 8 bars of 4/4.
    ```
    `uv` downloads Python itself; nothing else needs installing. `build` takes a few seconds and
    writes `data\reports\report.html`. Open that file in a browser.
-3. In Live's browser, choose **Add Folder...** under Places and pick this project's `output`
-   folder. Everything the toolkit makes appears there, ready to drag into a MIDI track.
+3. Double-click **`MIDI Toolkit.bat`** to open the app (next section). It runs step 2's
+   `uv sync` for you, so after installing uv you can also start here.
 
-Without uv: `py -3.11 -m venv .venv`, `.venv\Scripts\activate`, `pip install -e ".[llm,mcp,dev]"`,
+Without uv: `py -3.11 -m venv .venv`, `.venv\Scripts\activate`, `pip install -e ".[gui,llm,mcp,dev]"`,
 then use `midikit` instead of `uv run midikit`.
+
+## The app
+
+Double-click `MIDI Toolkit.bat` (or run `uv run midikit gui`). Right-click the file and choose
+**Send to > Desktop (create shortcut)** if you want it on the desktop.
+
+- **Your pieces** (left): every clip with its key, how sure the analysis is, Lydian colour, length
+  and texture. Type to search, click a heading to sort. Selecting a piece shows it on the piano
+  roll and makes it the piece the tabs work from.
+- **Generate / Continue / Transform / Combine / Claude** (bottom middle): everything in the
+  command table below, as buttons. Generate and Continue default to 8 bars and make four versions
+  at a time; press again for four different ones.
+- **Results** (bottom right): every file in `output\`, newest first, with its key and whether it
+  passed the checks. Click one to see it; double-click to hear it.
+- **Into Live:** drag any row of Results (or of Your pieces), or the dashed **Drag into Live** bar
+  under the piano roll, and drop it on a clip slot or a MIDI track in Live, exactly as you would
+  drag a file from File Explorer. Ctrl- or Shift-click several results to drag them together. Live
+  copies the notes into your set, so deleting results later does not affect it.
+- **Play** is a plain built-in sound for a quick listen, at the tempo you set next to it. The files
+  themselves carry no tempo and follow your Live set.
+- **Wrong key?** Pick the right home note and mode under the piano roll and press **Save label**.
+  It is written to `corpus/overrides.yaml`, always wins, and the corpus is re-analysed.
+
+If Live shows a "not allowed" cursor when you drag onto it: Windows blocks drags between a normal
+program and one started "as administrator". Start Live normally
+([Ableton's note on this](https://help.ableton.com/hc/en-us/articles/360011998859)). The files
+are also on disk, so you can always add this project's `output` folder to **Places** in Live's
+browser instead.
 
 ## First thing to do: review the tonal labels
 
 Each piece gets a tonal center, a mode and a confidence. These are estimates. The report's
-**review sheet** lists the least certain first; select a piece to see and hear it, set the right
-center and mode, and the page builds the text to paste into `corpus/overrides.yaml`. Run
-`midikit build` again afterwards. Your corrections always win, and they also tune the analysis of
-every other piece (the "house profile").
+**review sheet** lists the least certain first (in the app: click the **Sure** heading). Correct a
+label in the app with **Save label**, or from the command line with
+`midikit label 17 --center A --mode lydian` (`--clear` to undo). Your corrections are kept in
+`corpus/overrides.yaml`, always win, and also tune the analysis of every other piece (the "house
+profile").
 
 ## Commands
 
@@ -58,6 +87,9 @@ Run `uv run midikit --help` for the full list. Pieces are referred to by their n
 | Text view of a piece | `midikit text 17` |
 | Text file to MIDI | `midikit decode idea.txt` |
 | Check any MIDI file | `midikit validate output\generated\x.mid` |
+| List what has been made | `midikit outputs` |
+| Correct a piece's key | `midikit label 17 --center A --mode lydian` |
+| Open the app | `midikit gui` |
 
 Every `.mid` in `output\` has a `.json` beside it recording the source pieces, the operation, its
 parameters and the seed, so any result can be reproduced.
@@ -125,7 +157,8 @@ whole corpus is about 63,000 tokens in this form.
 
 ## Not built yet
 
-Ableton integration beyond the output folder, neural models (Aria, Anticipatory Music Transformer),
+Ableton integration beyond drag-and-drop and the output folder (no Max for Live device, no
+control of Live itself), neural models (Aria, Anticipatory Music Transformer),
 and learned embeddings. See `docs/DESIGN.md` for what was taken from each planning brief and why.
 
 ## Tests

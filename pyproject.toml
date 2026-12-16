@@ -1,6 +1,6 @@
 [project]
 name = "midikit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Analyze, tone-match, recombine and generate MIDI from one composer's corpus"
 requires-python = ">=3.11"
 dependencies = [
@@ -15,10 +15,14 @@ dependencies = [
 [project.optional-dependencies]
 llm = ["anthropic>=0.40"]
 mcp = ["mcp>=1.2"]
+gui = ["PySide6-Essentials>=6.6"]
 dev = ["pytest>=8"]
 
 [project.scripts]
 midikit = "midikit.cli:app"
+
+[project.gui-scripts]
+midikit-gui = "midikit.gui:main"
 
 [build-system]
 requires = ["hatchling"]

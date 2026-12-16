@@ -111,6 +111,12 @@ def create_server(root: str | Path = "."):
         return kit.decode_text(text, name, texture_donor)
 
     @mcp.tool()
+    def list_outputs() -> list[dict]:
+        """Clips already written to the output folder, newest first, with key, bars and check result."""
+        keep = ("path", "operation", "sources", "key", "bars", "valid", "warnings", "seed", "created")
+        return [{k: r[k] for k in keep} for r in kit.list_outputs()]
+
+    @mcp.tool()
     def validate_midi(path: str) -> dict:
         """Check a MIDI file: validity, range, collection fit, and novelty against the corpus."""
         return kit.validate_file(path)
