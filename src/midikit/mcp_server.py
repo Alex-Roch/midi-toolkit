@@ -93,7 +93,13 @@ def create_server(root: str | Path = "."):
         return kit.swap(melody_from, harmony_from)
 
     @mcp.tool()
-    def generate_markov(n: int = 1, seed: int = 0, bars: int = 4, mode: str | None = None, center: str | None = None,
+    def continue_piece(piece_id: str, n: int = 1, seed: int = 0, bars: int = 8, join: bool = True) -> list[dict]:
+        """New bars that carry on from a piece (same key and accompaniment pattern). join=True
+        writes the original followed by the continuation; False writes the new bars alone."""
+        return kit.continue_piece(piece_id, n, seed, bars, join=join)
+
+    @mcp.tool()
+    def generate_markov(n: int = 1, seed: int = 0, bars: int = 8, mode: str | None = None, center: str | None = None,
                         like: str | None = None, family: int | None = None, donor: str | None = None) -> list[dict]:
         """New clips from the local Markov generator; each is validated and novelty-checked."""
         return kit.generate(n, seed, bars, mode, center, like, family, donor)

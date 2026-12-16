@@ -21,6 +21,7 @@ from ..io import Note, Piece
 from ..theory import MAJOR_FAMILY, MODES, parse_pc
 from ..transform import fold
 
+MELODY_CEILING = 93          # highest note anywhere in the corpus (A5 in Live's naming)
 FORMS = {1: "A", 2: "AB", 3: "ABA", 4: "ABAC", 6: "ABABCD", 8: "ABACABDE"}
 
 
@@ -124,9 +125,12 @@ class MarkovModel:
             return None
         return rng.choices([k for k, _ in items], [v for _, v in items])[0]
 
-    def chords(self, rng: random.Random, n: int, scale: set[int]) -> list[str]:
+    def chords(self, rng: random.Random, n: int, scale: set[int], prime: list[str] | None = None) -> list[str]:
+        """n chords; with `prime`, the chain carries on from those chords instead of starting fresh."""
         ok = lambda lab: _rel(lab) in scale
-        out = [self._draw(rng, self.chord_start, ok) or "0maj"]
+        lead = len(prime) if prime else 0
+        out = list(prime) if prime else [self._draw(rng, self.chord_start, ok) or "0maj"]
+        n += lead
         while len(out) < n:
             nxt = None
             for o in range(min(self.order, len(out)), 0, -1):
@@ -136,7 +140,7 @@ class MarkovModel:
                     if nxt:
                         break
             out.append(nxt or self._draw(rng, self.chord_start, ok) or "0maj")
-        return out
+        return out[lead:]
 
     def quality_for(self, rng: random.Random, label: str, scale: set[int]) -> str:
         """A quality the composer uses on this chord whose notes all lie in the mode."""
@@ -165,7 +169,8 @@ class MarkovModel:
         self._repeat = self._repeat + 1 if p == prev else 0
         return p
 
-    def plan(self, seed: int, bars: int = 4, center: int = 5, mode: str | None = None) -> Plan:
+    def plan(self, seed: int, bars: int = 8, center: int = 5, mode: str | None = None,
+             prime_chords: list[str] | None = None, prime_pitch: int | None = None) -> Plan:
         rng = random.Random(seed)
         a0 = self.pieces[0]
         mode = mode or Counter(a.tonal.mode for a in self.pieces).most_common(1)[0][0]
@@ -178,7 +183,7 @@ class MarkovModel:
         n_chords = sum(len(r) for r in rhythms[:half])
         scale = set(MODES[mode])
         self._repeat = 0
-        labels = self.chords(rng, n_chords, scale)
+        labels = self.chords(rng, n_chords, scale, prime_chords)
         labels = (labels * (bars // half + 1))
         k = 0
         for b, durs in enumerate(rhythms):
@@ -198,7 +203,7 @@ class MarkovModel:
         cells = {letter: rng.choice(self.mel_rhythm)[1] for letter in sorted(set(form))}
         rels = sorted(self.pitch_next[("any",)].elements())
         lo, hi = rels[len(rels) // 50], rels[-1 - len(rels) // 50]
-        prev = None
+        prev = prime_pitch
         for b, letter in enumerate(form):
             for onset, dur in cells[letter]:
                 s = b * bu + onset
@@ -269,7 +274,9 @@ def realize(plan: Plan, donor: Analysis | None = None, tpb: int = 96, melody_vel
     top_backing = max((n.pitch for n, _ in out), default=0)
     lift = 0
     mel_low = min((ref + p for _, _, p in plan.melody), default=127)
-    while mel_low + lift < top_backing - 12:        # keep the tune above the accompaniment
+    mel_high = max((ref + p for _, _, p in plan.melody), default=0)
+    # keep the tune above the accompaniment, but never above the corpus's own ceiling
+    while mel_low + lift < top_backing - 12 and mel_high + lift + 12 <= MELODY_CEILING:
         lift += 12
     for s, e, p in plan.melody:
         if e > s:
@@ -285,7 +292,41 @@ def realize(plan: Plan, donor: Analysis | None = None, tpb: int = 96, melody_vel
     return piece, [l for _, l in out]
 
 
-def generate(corpus: Corpus, seed: int = 0, bars: int = 4, mode: str | None = None, center: str | int | None = None,
+def continuation(corpus: Corpus, piece_id: str, seed: int = 0, bars: int = 8, order: int = 2,
+                 relations=None, max_tries: int = 12) -> tuple[Piece, dict]:
+    """New bars that carry on from a corpus piece: same center, mode and accompaniment
+    pattern, chords chained from its last chords, melody picked up from its last note.
+    Returns the continuation alone; the caller decides whether to join it to the source."""
+    from ..analysis import analyze_piece
+    from ..validate import validate
+
+    src = corpus[piece_id]
+    meter = src.meter.label
+    pool = select_training(corpus, src.tonal.mode, src.id, meter, None, relations)
+    model = MarkovModel(pool, order)
+    scale = set(MODES[src.tonal.mode])
+    seq = [c.base_label for c in src.chords if c.quality != "note" and _rel(c.base_label) in scale]
+    prime = [x for i, x in enumerate(seq) if i == 0 or x != seq[i - 1]][-order:]
+    line = src.melody_line()
+    prime_pitch = line[-1].pitch - (60 + src.tonal.center) if line else None
+    last = None
+    for attempt in range(max_tries):
+        sub = seed * 1000 + attempt
+        plan = model.plan(sub, bars, src.tonal.center, src.tonal.mode, prime or None, prime_pitch)
+        piece, _ = realize(plan, src, src.piece.tpb)
+        a = analyze_piece(piece, {"meter": meter, "center": src.tonal.center, "mode": src.tonal.mode}, corpus.house)
+        report = validate(a, corpus, check_novelty=True)
+        info = {"seed": seed, "attempt": attempt, "continues": src.id, "trained_on": [x.id for x in pool],
+                "texture_donor": src.id, "center": src.tonal.center, "mode": src.tonal.mode, "bars": bars,
+                "order": order, "primed_with": prime, "chords": [f"{r}{q}" for _, _, r, q in plan.chords],
+                "form": plan.sources["form"], "validation": report}
+        last = (replace(piece, piece_id=f"{src.id}-continued-s{seed}"), info)
+        if report["ok"]:
+            return last
+    return last
+
+
+def generate(corpus: Corpus, seed: int = 0, bars: int = 8, mode: str | None = None, center: str | int | None = None,
              like: str | None = None, family: int | None = None, donor: str | None = None, meter: str = "4/4",
              order: int = 2, relations=None, min_lydian: float | None = None, max_tries: int = 12) -> tuple[Piece, dict]:
     """Generate one clip that passes validation and the novelty check.

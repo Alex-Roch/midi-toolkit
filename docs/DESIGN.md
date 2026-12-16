@@ -53,8 +53,12 @@ Two clips (222, 9999) do not end on a barline. Two pairs are near-duplicates (21
   against the composer's own labels; that is what the review sheet is for. Brief A's target is
   90% agreement on confirmed pieces before trusting generation by mode.
 - When a piece never sounds its 4th (or 7th), the mode cannot be decided from the notes. The tool
-  then picks the composer's commoner mode and lists the alternatives. Of the 118 pieces labelled
-  Lydian, about 80 actually contain a raised fourth; the rest are Lydian by where home sits.
+  takes the plainer reading (ionian over lydian or mixolydian, aeolian over dorian or phrygian)
+  and lists the alternatives. This follows the composer: pieces without a fourth are major. The
+  result is 78 Lydian pieces, all with a sounding raised fourth, 68 major and 93 Aeolian. Pieces
+  1-80 hold only 4 of the Lydian ones; 81-235 hold 72.
+- The first chord of a loop is treated as strong evidence of home, which the composer confirmed
+  is generally right.
 - Families overlap heavily (separation score about 0.13). They are neighbourhoods, not categories.
 - The melody layer is the top voice. Chord tops count as melody where there is no separate tune.
 - The Markov generator recombines habits; it has no sense of phrase direction. It is a baseline.

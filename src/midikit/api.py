@@ -226,7 +226,31 @@ class Toolkit:
                                    frame=(b.tonal.center, b.tonal.mode)))
 
     # ------------------------------------------------------------ generate
-    def generate(self, n: int = 1, seed: int = 0, bars: int = 4, mode: str | None = None, center: str | None = None,
+    def continue_piece(self, piece_id: str, n: int = 1, seed: int = 0, bars: int = 8, order: int = 2,
+                       join: bool = True) -> list[dict]:
+        """New bars that carry on from a piece. With join, the file is the original followed
+        by the continuation; otherwise the continuation alone."""
+        from .generate.markov import continuation
+
+        src = self.corpus[piece_id]
+        results = []
+        for k in range(n):
+            s = seed + k
+            cont, info = continuation(self.corpus, src.id, s, bars, order, self.relations)
+            piece = T.splice([T.slice_bars(src, 1, src.bars), cont]) if join else cont
+            name = self._name(None, src.id, "continued" if join else "continuation", f"{bars}bars", f"s{s}")
+            side = export(piece, self.out / "continued", name, "generate:continuation", [src.id],
+                          {"bars": bars, "order": order, "join": join, "attempt": info["attempt"]}, seed=s,
+                          corpus=self.corpus, frame=(info["center"], info["mode"]),
+                          info={"continuation_check": info["validation"], "chords": info["chords"],
+                                "primed_with": info["primed_with"], "form": info["form"],
+                                "trained_on": info["trained_on"]})
+            if not info["validation"]["ok"]:
+                side["valid"], side["errors"] = False, side["errors"] + info["validation"]["errors"]
+            results.append(self._result(side))
+        return results
+
+    def generate(self, n: int = 1, seed: int = 0, bars: int = 8, mode: str | None = None, center: str | None = None,
                  like: str | None = None, family: int | None = None, donor: str | None = None, meter: str = "4/4",
                  order: int = 2, min_lydian: float | None = None) -> list[dict]:
         from .generate.markov import generate

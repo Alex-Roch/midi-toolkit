@@ -77,3 +77,12 @@ def test_relations(corpus, relations):
     assert set(relations.family) == set(corpus.ids)
     pairs = {(d["a"], d["b"]) for d in near_duplicates(corpus)}
     assert ("216", "2162") in pairs
+
+
+def test_lydian_needs_a_sounding_raised_fourth(corpus):
+    """Composer's guidance: a piece with no fourth at all is major, not Lydian."""
+    for a in corpus:
+        if a.tonal.mode == "lydian" and a.tonal.source == "auto":
+            assert a.tonal.profile_rel[6] > 0, a.id
+    no_fourth = [a for a in corpus if set(a.tonal.mode_alternatives) >= {"ionian", "lydian"}]
+    assert no_fourth and all(a.tonal.mode == "ionian" for a in no_fourth)

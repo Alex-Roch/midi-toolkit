@@ -148,12 +148,19 @@ def swap(melody: str = typer.Option(..., help="Piece to take the melody from."),
 
 # ---------------------------------------------------------------- generate
 @app.command()
-def generate(n: int = typer.Option(4, help="How many clips."), bars: int = 4, mode: Optional[str] = None,
+def generate(n: int = typer.Option(4, help="How many clips."), bars: int = 8, mode: Optional[str] = None,
              center: Optional[str] = None, like: Optional[str] = typer.Option(None, help="Train on this piece's neighbourhood."),
              family: Optional[int] = None, donor: Optional[str] = typer.Option(None, help="Piece whose accompaniment pattern to use."),
              seed: int = 0, order: int = 2, min_lydian: Optional[float] = None, meter: str = "4/4"):
     """New clips from the Markov generator (local, no API key)."""
     wrote(kit().generate(n, seed, bars, mode, center, like, family, donor, meter, order, min_lydian))
+
+
+@app.command("continue")
+def continue_cmd(piece: str, n: int = typer.Option(4, help="How many alternatives."), bars: int = 8, seed: int = 0,
+                 order: int = 2, alone: bool = typer.Option(False, "--alone", help="Write only the new bars, without the original in front.")):
+    """New bars that carry on from a piece, in its key and with its accompaniment pattern."""
+    wrote(kit().continue_piece(piece, n, seed, bars, order, not alone))
 
 
 @app.command()

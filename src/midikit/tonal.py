@@ -193,10 +193,11 @@ def analyze_tonal(piece: Piece, layers: list[str], chords: list[Chord],
             alt = int(order[0]) if int(order[0]) != center else int(order[1])
 
     def pick_mode(c: int) -> tuple[str, list[str]]:
+        # When a deciding note never appears, take the plainest reading: ionian before
+        # lydian or mixolydian, aeolian before dorian or phrygian (composer's guidance:
+        # pieces without a fourth are major, not Lydian). Lydian needs a sounding #4.
         cands = mode_candidates(prof, c)
-        prior = (house or {}).get("mode_prior", {})
-        best = max(cands, key=lambda m: (prior.get(m, 0.0), -MODE_ORDER.index(m)))
-        return best, cands
+        return cands[0], cands
 
     mode, cands = pick_mode(center)
     if override and override.get("mode"):

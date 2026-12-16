@@ -98,3 +98,33 @@ def test_text_with_donor_texture(corpus):
     piece, rep = llm.check_text(GOOD, corpus, donor="106")
     assert rep["ok"], rep["errors"]
     assert {n.pitch % 12 for n in piece.notes} <= {(5 + s) % 12 for s in MODES["lydian"]}
+
+
+def test_continuation_carries_on_in_the_same_frame(corpus, relations):
+    from midikit.generate.markov import continuation
+
+    src = corpus["106"]
+    p1, info = continuation(corpus, "106", seed=2, bars=8, relations=relations)
+    p2, _ = continuation(corpus, "106", seed=2, bars=8, relations=relations)
+    assert p1.notes == p2.notes and info["validation"]["ok"], info["validation"]["errors"]
+    assert p1.length_ticks == 8 * src.meter.bar_ticks
+    assert {n.pitch % 12 for n in p1.notes} <= {(src.tonal.center + s) % 12 for s in MODES[src.tonal.mode]}
+    assert info["primed_with"] and info["texture_donor"] == "106"
+    assert info["validation"]["metrics"]["novelty"]["melody_run"] <= 7
+
+
+def test_continue_joins_original_and_new_bars(tmp_path, corpus, relations):
+    kit = Toolkit(ROOT)
+    kit._corpus, kit._rel = corpus, relations
+    kit.__class__.out = property(lambda self: tmp_path)
+    try:
+        src = corpus["17"]
+        r = kit.continue_piece("17", n=1, seed=1, bars=4)[0]
+        joined = load_midi(r["path"])
+        assert r["valid"] and joined.length_ticks == (src.bars + 4) * src.meter.bar_ticks
+        head = sorted((n.onset, n.pitch) for n in joined.notes if n.onset < src.piece.length_ticks)
+        assert head == sorted((n.onset, n.pitch) for n in src.piece.notes)
+        alone = load_midi(kit.continue_piece("17", n=1, seed=1, bars=4, join=False)[0]["path"])
+        assert alone.length_ticks == 4 * src.meter.bar_ticks
+    finally:
+        kit.__class__.out = property(lambda self: self.root / "output")

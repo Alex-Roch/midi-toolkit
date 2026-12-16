@@ -52,7 +52,8 @@ Run `uv run midikit --help` for the full list. Pieces are referred to by their n
 | Join bars of several pieces | `midikit splice 17:1-2 3:5-8` |
 | Melody of one over harmony of another | `midikit swap --melody 17 --harmony 28` |
 | Order pieces for smooth key changes | `midikit sequence 1 2 3 17 28` |
-| Generate (local) | `midikit generate --n 8 --bars 8 --like 106` or `--mode lydian --center F` |
+| Generate 8-bar loops (local) | `midikit generate --n 8 --like 106` or `--mode lydian --center F` |
+| Continue a piece | `midikit continue 106 --n 4` (original + 8 new bars; `--alone` for the new bars only) |
 | Generate (Claude) | `midikit compose --like 106 --bars 8 --notes "sparser melody"` |
 | Text view of a piece | `midikit text 17` |
 | Text file to MIDI | `midikit decode idea.txt` |
@@ -73,6 +74,8 @@ parameters and the seed, so any result can be reproduced.
   *Center*: where home is, from the first bass note, how long each bass note and chord root lasts,
   where long melody notes rest, and the composer's own habits. The mode follows from the two. An
   ordinary key-finder calls F Lydian "C major" because the notes are identical; this one does not.
+  A piece is only called Lydian if a raised fourth actually sounds; with no fourth at all it is
+  read as major.
 - **Lydian index** (0 to 1): how much raised fourth there is against natural fourth, how much
   major II chord, whether the raised fourth sounds over the home chord, and whether the IV chord
   is absent.
@@ -84,7 +87,10 @@ parameters and the seed, so any result can be reproduced.
 - `generate` is a Markov model trained on the corpus (or on one piece's neighbourhood with
   `--like`, or one mode). It picks a chord sequence, writes a melody over it using rhythms taken
   from real bars, and plays the chords with the accompaniment pattern of a corpus piece. It needs
-  no network.
+  no network. It writes 8-bar loops unless told otherwise (`--bars`).
+- `continue` writes new bars that follow an existing piece: same center and mode, the piece's own
+  accompaniment pattern, chords chained on from its last chords and the melody picked up from its
+  last note. By default the file is the original followed by the new bars.
 - `compose` asks Claude to write a piece in the text format after reading the style card and the
   nearest pieces. The toolkit parses and checks the answer and sends problems back for revision.
   It needs an Anthropic API key: `setx ANTHROPIC_API_KEY "sk-ant-..."` (then open a new terminal).
